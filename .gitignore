@@ -41,3 +41,10 @@ venv.bak/
 
 # Project specific
 *.log
+
+# Test/cache artifacts
+.pytest_cache/
+
+# Local agent/tooling indexes
+.codebase-memory/
+.codex/

@@ -1,55 +1,66 @@
-from agent import MiniAgent
-from memory import ConversationMemory
+import os
+
 from llm_client import OpenAICompatibleClient
+from agents import MultiAgentOrchestrator
+from memory import SessionState
 
 
 WELCOME = """\
-简单 Agent Demo
+多 Agent 智能问答 Demo
 输入 q 退出。
-输入 /history 查看完整记录。
-试试这些问题：
-- 你好
-- 2 * (3 + 4)
-- 退款规则是什么
-- 记住我叫小明
-- 以后再问我是谁
+输入 /history 查看最近会话。
+输入 /trace 查看执行轨迹。
+
+可以试试：
+- 这个产品怎么收费？
+- 我想退款，规则是什么？
+- 怎么安装和配置？
+- 你是什么模型？
 """
 
 
-def format_records(memory: ConversationMemory) -> str:
-    history_lines = ["[history]"]
-    if memory.history:
-        for item in memory.history:
-            history_lines.append(f"- {item['role']}: {item['content']}")
-    else:
-        history_lines.append("- 暂无")
+def format_history(session: SessionState) -> str:
+    lines = ["[history]"]
+    if not session.recent_messages:
+        lines.append("- 暂无")
+        return "\n".join(lines)
 
-    notes_lines = ["[notes]"]
-    if memory.notes:
-        for note in memory.notes:
-            notes_lines.append(f"- {note}")
-    else:
-        notes_lines.append("- 暂无")
+    for item in session.recent_messages:
+        lines.append(f"- {item['role']}: {item['content']}")
+    return "\n".join(lines)
 
-    return "\n".join(history_lines + [""] + notes_lines)
+
+def format_trace(session: SessionState) -> str:
+    lines = ["[trace]"]
+    if not session.trace_records:
+        lines.append("- 暂无")
+        return "\n".join(lines)
+
+    for item in session.trace_records[-12:]:
+        status = "ok" if item.success else "failed"
+        lines.append(
+            f"- {item.step_name} | {item.agent_name} | {status} | {item.cost_time_ms}ms | {item.output_text}"
+        )
+    return "\n".join(lines)
+
+
+def build_orchestrator() -> MultiAgentOrchestrator:
+    llm_client, loaded_from = OpenAICompatibleClient.from_env()
+    enable_llm_router = os.getenv("ENABLE_LLM_ROUTER", "").lower() in {"1", "true", "yes", "on"}
+    if llm_client:
+        print(f"[config] ChatAgent 已接入大模型，配置来源：{loaded_from}")
+    else:
+        print(f"[config] 未找到可用大模型配置，ChatAgent 使用本地兜底回复，配置来源：{loaded_from}")
+    if enable_llm_router:
+        print("[config] RouterAgent 已启用 LLM JSON 路由，非法输出会回退规则路由")
+    return MultiAgentOrchestrator(llm_client=llm_client, enable_llm_router=enable_llm_router)
 
 
 def main() -> None:
-    memory = ConversationMemory()
-    llm_result = OpenAICompatibleClient.from_env()
-    if isinstance(llm_result, tuple):
-        llm_client, loaded_from = llm_result
-    else:
-        llm_client = llm_result
-        loaded_from = "unknown"
-
-    agent = MiniAgent(memory, llm_client=llm_client)
+    orchestrator = build_orchestrator()
+    session = SessionState(session_id="cli")
 
     print(WELCOME)
-    if llm_client is None:
-        print(f"[提示] 未找到可用大模型配置，当前读取来源：{loaded_from}，会回退到规则回复。")
-    else:
-        print(f"[提示] 已接入大模型，配置来源：{loaded_from}，chat / 自我介绍会走模型回复。")
 
     while True:
         user_text = input("你: ").strip()
@@ -60,14 +71,18 @@ def main() -> None:
             continue
 
         if user_text in {"/history", "history", "记录", "查看记录"}:
-            print(format_records(memory))
+            print(format_history(session))
             print()
             continue
 
-        trace = agent.run(user_text, show_trace=True)
-        print(trace)
-        print("[memory summary]")
-        print(memory.summary())
+        if user_text in {"/trace", "trace", "轨迹", "查看轨迹"}:
+            print(format_trace(session))
+            print()
+            continue
+
+        result = orchestrator.handle(user_text, session)
+        print(f"[route] {result.route.target_agent} intent={result.route.intent} confidence={result.route.confidence}")
+        print(f"Agent: {result.answer}")
         print()
 
 
