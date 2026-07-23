@@ -1,0 +1,41 @@
+groups:
+  - name: agent-flow-user-symptoms
+    rules:
+      - alert: AgentFlowHighErrorRate
+        expr: |
+          sum(rate(agent_flow_http_requests_total{status_class="5xx"}[5m]))
+          /
+          clamp_min(sum(rate(agent_flow_http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Agent Flow 5xx 错误率持续高于 5%"
+          runbook_url: "/docs/runbooks/observability.md#高错误率"
+
+      - alert: AgentFlowHighP99Latency
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum by (le) (rate(agent_flow_http_request_duration_seconds_bucket[10m]))
+          ) > 2
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "Agent Flow API p99 延迟持续高于 2 秒"
+          runbook_url: "/docs/runbooks/observability.md#高延迟"
+
+      - alert: AgentFlowDependencyDegradation
+        expr: |
+          sum by (dependency) (rate(agent_flow_dependency_calls_total{status="error"}[15m]))
+          /
+          clamp_min(sum by (dependency) (rate(agent_flow_dependency_calls_total[15m])), 0.001)
+          > 0.10
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Agent Flow 外部依赖错误率持续高于 10%"
+          runbook_url: "/docs/runbooks/observability.md#依赖降级"

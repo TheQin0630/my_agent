@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 
-PROJECT_DIR = Path(__file__).resolve().parents[1] / "simple_agent_demo"
+PROJECT_DIR = Path(__file__).resolve().parents[1] / "agent_flow"
 sys.path.insert(0, str(PROJECT_DIR))
 
 from agents import MultiAgentOrchestrator

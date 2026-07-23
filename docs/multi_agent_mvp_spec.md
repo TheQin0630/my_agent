@@ -1,7 +1,7 @@
-# Multi-Agent MVP Spec
+﻿# Multi-Agent MVP Spec
 
 ## Objective
-Build the first deliverable slice of the multi-agent Q&A system described in `多Agent智能问答系统实现笔记.md`.
+Build the first deliverable slice of the multi-agent Q&A system described in `澶欰gent鏅鸿兘闂瓟绯荤粺瀹炵幇绗旇.md`.
 
 The MVP should prove the core runtime loop:
 
@@ -41,7 +41,7 @@ This version intentionally avoids Qdrant, MySQL, and a web UI. It keeps the syst
   ```
 - Run CLI:
   ```powershell
-  cd simple_agent_demo
+  cd agent_flow
   python main.py
   ```
 

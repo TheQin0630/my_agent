@@ -1,0 +1,241 @@
+openapi: 3.1.0
+info:
+  title: 订单与售后上游标准接口
+  version: 1.0.0
+  description: >-
+    多 Agent 平台与企业订单/售后系统之间的最小稳定契约。
+    这是本项目定义的标准，不代表任何现有第三方接口；真实系统通过适配器映射到该契约。
+servers:
+  - url: https://commerce.example.com
+security:
+  - bearerAuth: []
+paths:
+  /v1/orders/{orderId}:
+    get:
+      operationId: getOrder
+      summary: 查询当前客户的订单
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/CustomerId'
+      responses:
+        '200':
+          description: 订单详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '404':
+          $ref: '#/components/responses/OrderNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /v1/after-sales/eligibility:
+    post:
+      operationId: checkAfterSaleEligibility
+      summary: 检查订单是否符合售后申请条件
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AfterSaleEligibilityRequest'
+      responses:
+        '200':
+          description: 售后资格判断结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AfterSaleEligibility'
+        '404':
+          $ref: '#/components/responses/OrderNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/after-sales:
+    post:
+      operationId: createAfterSale
+      summary: 创建售后申请
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AfterSaleCreateRequest'
+      responses:
+        '201':
+          description: 创建成功；同一幂等键和相同请求返回相同结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AfterSaleRequest'
+        '404':
+          $ref: '#/components/responses/OrderNotFound'
+        '409':
+          description: 幂等键冲突或业务状态冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-token
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^ORD-[0-9]+$'
+    CustomerId:
+      name: X-Customer-ID
+      in: header
+      required: true
+      description: 由已认证身份映射的客户标识；不得直接信任浏览器任意输入。
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+  schemas:
+    OrderStatus:
+      type: string
+      enum: [PENDING_PAYMENT, PAID, SHIPPED, DELIVERED, CANCELLED, REFUNDING, REFUNDED]
+    AfterSaleType:
+      type: string
+      enum: [REFUND, RETURN_REFUND, EXCHANGE]
+    Order:
+      type: object
+      required: [order_id, status, total_amount, currency, created_at]
+      properties:
+        order_id:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        total_amount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{2})$'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        created_at:
+          type: string
+          format: date-time
+        tracking_number:
+          type: [string, 'null']
+        carrier:
+          type: [string, 'null']
+        delivered_at:
+          type: [string, 'null']
+          format: date-time
+    AfterSaleEligibilityRequest:
+      type: object
+      required: [order_id, request_type]
+      properties:
+        order_id:
+          type: string
+        request_type:
+          $ref: '#/components/schemas/AfterSaleType'
+    AfterSaleEligibility:
+      type: object
+      required: [order_id, request_type, is_eligible, reason_code, message, refundable_amount, currency]
+      properties:
+        order_id:
+          type: string
+        request_type:
+          $ref: '#/components/schemas/AfterSaleType'
+        is_eligible:
+          type: boolean
+        reason_code:
+          type: string
+        message:
+          type: string
+        refundable_amount:
+          type: string
+        currency:
+          type: string
+    AfterSaleCreateRequest:
+      type: object
+      required: [order_id, request_type, reason]
+      properties:
+        order_id:
+          type: string
+        request_type:
+          $ref: '#/components/schemas/AfterSaleType'
+        reason:
+          type: string
+          minLength: 2
+          maxLength: 500
+    AfterSaleRequest:
+      type: object
+      required: [request_id, order_id, request_type, reason, status, created_at]
+      properties:
+        request_id:
+          type: string
+        order_id:
+          type: string
+        request_type:
+          $ref: '#/components/schemas/AfterSaleType'
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [SUBMITTED, REVIEWING, APPROVED, REJECTED, COMPLETED]
+        created_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+  responses:
+    OrderNotFound:
+      description: 订单不存在或不属于当前客户；两种情况不得区分，防止订单枚举。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: 请求校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: 请求过于频繁
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServerError:
+      description: 服务内部错误；不得返回堆栈、令牌或内部地址。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 
-PROJECT_DIR = Path(__file__).resolve().parents[1] / "simple_agent_demo"
+PROJECT_DIR = Path(__file__).resolve().parents[1] / "agent_flow"
 sys.path.insert(0, str(PROJECT_DIR))
 
 from agents import MultiAgentOrchestrator
@@ -127,6 +127,40 @@ class MultiAgentOrchestratorTest(unittest.TestCase):
         self.assertEqual("MemoryAgent", result.route.target_agent)
         self.assertIn("我叫小秦", result.answer)
         self.assertEqual(0, fake_llm.call_count)
+
+    def test_contextual_follow_up_stays_with_current_business_agent(self):
+        orchestrator = MultiAgentOrchestrator()
+        session = SessionState(session_id="s11")
+        orchestrator.handle("我想退款，需要满足什么条件？", session)
+
+        result = orchestrator.handle("一般多久到账？", session)
+
+        self.assertEqual("AfterSaleAgent", result.route.target_agent)
+        self.assertEqual("after_sale", result.route.intent)
+        self.assertFalse(result.route.need_switch)
+        self.assertIn("session_stay", result.route.reason)
+
+    def test_explicit_new_intent_switches_from_current_business_agent(self):
+        orchestrator = MultiAgentOrchestrator()
+        session = SessionState(session_id="s12")
+        orchestrator.handle("我想退款", session)
+
+        result = orchestrator.handle("怎么安装和配置？", session)
+
+        self.assertEqual("TechAgent", result.route.target_agent)
+        self.assertEqual("tech", session.current_agent)
+        self.assertTrue(result.route.need_switch)
+
+    def test_unrelated_message_bounces_from_business_agent_to_chat(self):
+        orchestrator = MultiAgentOrchestrator()
+        session = SessionState(session_id="s13")
+        orchestrator.handle("这个产品怎么收费？", session)
+
+        result = orchestrator.handle("讲一个笑话", session)
+
+        self.assertEqual("ChatAgent", result.route.target_agent)
+        self.assertEqual("chat", session.current_agent)
+        self.assertIn("session_bounce", result.route.reason)
 
 
 if __name__ == "__main__":

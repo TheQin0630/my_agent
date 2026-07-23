@@ -21,6 +21,7 @@ wheels/
 *.egg
 
 # Virtual environments
+.venv/
 venv/
 env/
 ENV/
@@ -44,7 +45,13 @@ venv.bak/
 
 # Test/cache artifacts
 .pytest_cache/
+node_modules/
+coverage/
 
 # Local agent/tooling indexes
 .codebase-memory/
 .codex/
+
+# Runtime document uploads and local development databases
+data/
+*.db

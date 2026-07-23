@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 
-PROJECT_DIR = Path(__file__).resolve().parents[1] / "simple_agent_demo"
+PROJECT_DIR = Path(__file__).resolve().parents[1] / "agent_flow"
 sys.path.insert(0, str(PROJECT_DIR))
 
 from agents import MultiAgentOrchestrator
@@ -30,7 +30,7 @@ class LLMRouterTest(unittest.TestCase):
         orchestrator = MultiAgentOrchestrator(llm_client=fake_llm, enable_llm_router=True)
         session = SessionState(session_id="llm-valid")
 
-        result = orchestrator.handle("我想退钱", session)
+        result = orchestrator.handle("我想退款", session)
 
         self.assertEqual("AfterSaleAgent", result.route.target_agent)
         self.assertEqual("after_sale", result.route.intent)
